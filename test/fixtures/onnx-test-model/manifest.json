@@ -1,0 +1,159 @@
+{
+  "schema": "ais-guard-model-manifest",
+  "version": 1,
+  "model": {
+    "id": "test-only-onnx",
+    "version": "0.0.1"
+  },
+  "artifact": {
+    "path": "model.onnx",
+    "sha256": "cbd98485c186d8784b9b3b565849ca7fda35f8be84a4b4316cc6d1cec475db56"
+  },
+  "compatibility": {
+    "agtpi": {
+      "id": "signalk-ais-guard.trajectory-predictor",
+      "version": "1.0.0"
+    },
+    "trackWindow": {
+      "schema": "ais-guard-track-window",
+      "version": 1,
+      "policy": "track-window-v1"
+    },
+    "featureSet": "encounter-v1",
+    "inferenceProtocol": {
+      "id": "ais-guard-inference",
+      "version": 1
+    },
+    "postprocessor": "piecewise-linear-v1"
+  },
+  "temporal": {
+    "frameCount": 25,
+    "frameStepMs": 10000,
+    "historyMs": 240000
+  },
+  "inputs": {
+    "dynamic": {
+      "name": "dynamic",
+      "dtype": "float32",
+      "shape": [
+        "B",
+        25,
+        32
+      ],
+      "layout": "row-major",
+      "featureOrder": [
+        "relativeStarboard",
+        "relativeForward",
+        "relativeVelocityStarboard",
+        "relativeVelocityForward",
+        "ownVelocityStarboard",
+        "ownVelocityForward",
+        "targetVelocityStarboard",
+        "targetVelocityForward",
+        "ownSog",
+        "targetSog",
+        "ownCogSin",
+        "ownCogCos",
+        "targetCogSin",
+        "targetCogCos",
+        "ownHeadingSin",
+        "ownHeadingCos",
+        "targetHeadingSin",
+        "targetHeadingCos",
+        "ownRot",
+        "targetRot",
+        "relativePositionValid",
+        "relativeVelocityValid",
+        "ownPositionOrigin",
+        "targetPositionOrigin",
+        "ownSogValid",
+        "targetSogValid",
+        "ownCogValid",
+        "targetCogValid",
+        "ownHeadingValid",
+        "targetHeadingValid",
+        "ownRotValid",
+        "targetRotValid"
+      ]
+    },
+    "static": {
+      "name": "static",
+      "dtype": "float32",
+      "shape": [
+        "B",
+        14
+      ],
+      "layout": "row-major",
+      "featureOrder": [
+        "currentRelativeStarboard",
+        "currentRelativeForward",
+        "currentRelativeVelocityStarboard",
+        "currentRelativeVelocityForward",
+        "currentOwnSog",
+        "currentTargetSog",
+        "targetClassUnknown",
+        "targetClassCargo",
+        "targetClassPassenger",
+        "targetClassOther",
+        "ownClassUnknown",
+        "ownClassKnown",
+        "referenceOrientationValid",
+        "currentRelativePositionValid"
+      ]
+    },
+    "quality": {
+      "name": "quality",
+      "dtype": "float32",
+      "shape": [
+        "B",
+        10
+      ],
+      "layout": "row-major",
+      "featureOrder": [
+        "targetCoverage",
+        "targetObservedFraction",
+        "targetInterpolatedFraction",
+        "ownCoverage",
+        "ownObservedFraction",
+        "targetLatestPositionAge",
+        "ownLatestPositionAge",
+        "targetCadenceVariability",
+        "targetLargestGap",
+        "targetTimestampFallbackFraction"
+      ]
+    }
+  },
+  "normalization": {
+    "positionScaleM": 10000,
+    "speedScaleMps": 20,
+    "rotScaleRadPerSecond": 0.1,
+    "ageScaleMs": 240000,
+    "missingValue": 0,
+    "coordinateFrame": "own-course-starboard-forward"
+  },
+  "output": {
+    "name": "relativeTrajectory",
+    "dtype": "float32",
+    "shape": [
+      "B",
+      10
+    ],
+    "layout": "row-major",
+    "horizonsSeconds": [
+      30,
+      60,
+      120,
+      180,
+      300
+    ],
+    "components": [
+      "starboard",
+      "forward"
+    ],
+    "positionScaleM": 10000
+  },
+  "metadata": {
+    "testOnly": true,
+    "warning": "Numerical interface fixture, not a trained trajectory predictor"
+  }
+}

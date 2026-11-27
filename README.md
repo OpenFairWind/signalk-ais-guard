@@ -1,6 +1,6 @@
 # Signal K AIS Guard
 
-`signalk-ais-guard` is a dependency-free Signal K server plugin for continuous advisory AIS collision-risk assessment. Version 1.6.0 combines analytical CPA/TCPA with an optional **pluggable trajectory-predictor ensemble** governed by the versioned AIS Guard Trajectory Predictor Interface (AGTPI) v1.
+`signalk-ais-guard` is a dependency-free Signal K server plugin for continuous advisory AIS collision-risk assessment. It combines analytical CPA/TCPA with an optional **pluggable trajectory-predictor ensemble** governed by the versioned AIS Guard Trajectory Predictor Interface (AGTPI) v1.
 
 ![AIS Guard live target monitor](docs/screenshots/overview.png)
 
@@ -10,7 +10,7 @@ Three transparent predictors ship by default: `constant-velocity`, `constant-tur
 
 AIS Guard remains active while own vessel is anchored or moored by consuming `navigation.anchor.*` and `navigation.state` station-keeping evidence; this permits position-only own-vessel guarding when SOG/COG are unavailable or meaningless at rest.
 
-The companion WebApp lists targets and supports ordering by risk, distance, CPA/TCPA, predicted CPA/TCPA, confidence, name, MMSI, speed, and age. It exposes ensemble vote counts and the API exposes per-predictor reports for auditability. Version 1.6.0 also publishes a Signal K Plotter Extension plus an optional Freeboard-SK ResourceSet showing representative predicted own/target paths and predicted closest-approach encounter points for hazardous targets.
+The companion WebApp lists targets and supports ordering by risk, distance, CPA/TCPA, predicted CPA/TCPA, confidence, name, MMSI, speed, and age. It exposes ensemble vote counts and the API exposes per-predictor reports for auditability. It also publishes a Signal K Plotter Extension plus an optional Freeboard-SK ResourceSet showing representative predicted own/target paths and predicted closest-approach encounter points for hazardous targets.
 
 ## Documentation
 

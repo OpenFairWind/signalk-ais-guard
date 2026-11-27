@@ -144,3 +144,6 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Research reproduction outputs (regenerate with npm run research:reproduce)
+research/output/

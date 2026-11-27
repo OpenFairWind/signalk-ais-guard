@@ -3,13 +3,16 @@
 const { computeCpa, classifyRisk } = require('./risk')
 const { INTERFACE_ID, INTERFACE_VERSION, createRegistry, runPredictors, majorityRisk, ensembleSummary } = require('./predictors')
 const { representativeReport } = require('./predictors/ensemble')
+const { createTrackManager } = require('./track-manager')
 const fs = require('fs')
 const path = require('path')
 const openApi = require('./openapi.json')
+const { version: PACKAGE_VERSION } = require('../package.json')
 
 const DEFAULTS = Object.freeze({
   evaluationIntervalSeconds: 2,
   targetStaleSeconds: 90,
+  targetExpireSeconds: 600,
   maxTargetRangeNm: 12,
   warnCpaNm: 1.0,
   alarmCpaNm: 0.5,
@@ -51,6 +54,7 @@ function schema() {
     properties: {
       evaluationIntervalSeconds: { type: 'number', title: 'Evaluation interval (seconds)', minimum: 0.5, maximum: 60, default: DEFAULTS.evaluationIntervalSeconds },
       targetStaleSeconds: { type: 'number', title: 'Ignore AIS targets older than (seconds)', minimum: 10, maximum: 3600, default: DEFAULTS.targetStaleSeconds },
+      targetExpireSeconds: { type: 'number', title: 'Dispose inactive AIS target tracks after (seconds)', minimum: 20, maximum: 86400, default: DEFAULTS.targetExpireSeconds },
       maxTargetRangeNm: { type: 'number', title: 'Maximum target range (NM)', minimum: 0.1, maximum: 100, default: DEFAULTS.maxTargetRangeNm },
       warnCpaNm: { type: 'number', title: 'Warning CPA threshold (NM)', minimum: 0.01, maximum: 10, default: DEFAULTS.warnCpaNm },
       alarmCpaNm: { type: 'number', title: 'Alarm CPA threshold (NM)', minimum: 0.01, maximum: 10, default: DEFAULTS.alarmCpaNm },
@@ -88,11 +92,8 @@ function makeConfig(input = {}) {
   if (cfg.alarmCpaNm > cfg.warnCpaNm) cfg.warnCpaNm = cfg.alarmCpaNm
   if (cfg.immediateRangeNm > cfg.warnCpaNm) cfg.immediateRangeNm = cfg.warnCpaNm
   if (!Array.isArray(cfg.notificationMethods) || cfg.notificationMethods.length === 0) cfg.notificationMethods = ['visual']
+  if (!Number.isFinite(cfg.targetExpireSeconds) || cfg.targetExpireSeconds <= cfg.targetStaleSeconds) cfg.targetExpireSeconds = cfg.targetStaleSeconds + 1
   return cfg
-}
-
-function contextKey(delta) {
-  return typeof delta.context === 'string' ? delta.context : ''
 }
 
 function targetId(context) {
@@ -104,10 +105,20 @@ module.exports = function aisGuard(app) {
   let cfg = makeConfig()
   let unsubscribes = []
   let timer = null
-  let own = {}
-  const targets = new Map()
+  const trackManager = createTrackManager({
+    getConfig: () => cfg,
+    now: () => Date.now(),
+    isExplicitStationKeeping: record => {
+      const state = normalizedNavigationState(record.navigationState)
+      return cfg.stationKeepingGuardEnabled && (recordAnchorWatchActive(record) || state === 'anchored' || state === 'moored')
+    }
+  })
+  const own = trackManager.getOwn()
+  const targets = trackManager.getTargets()
   const active = new Map()
   const predictorRegistry = createRegistry()
+  // Target expiry may be triggered by any track-manager consumer; always clear its notification.
+  trackManager.onTargetEnded(ended => clearNotification(ended.context))
 
   const plugin = {
     id: 'signalk-ais-guard',
@@ -125,17 +136,6 @@ module.exports = function aisGuard(app) {
     const message = err instanceof Error ? err.message : String(err)
     if (typeof app.setPluginError === 'function') app.setPluginError(message)
     else if (typeof app.error === 'function') app.error(message)
-  }
-
-  function appendHistory(record, timestamp) {
-    if (!record.position || !Number.isFinite(record.speed) || !Number.isFinite(record.course)) return
-    if (!Array.isArray(record.history)) record.history = []
-    const t = Number.isFinite(timestamp) ? timestamp : Date.now()
-    const last = record.history.at(-1)
-    if (last && t <= last.t) return
-    record.history.push({ t, position: { latitude: record.position.latitude, longitude: record.position.longitude }, speed: record.speed, course: record.course })
-    const cutoff = t - Math.max(cfg.predictionHistorySeconds * 1000 * 2, 600000)
-    record.history = record.history.filter(sample => sample.t >= cutoff).slice(-240)
   }
 
   function predictionOptions() {
@@ -192,57 +192,7 @@ module.exports = function aisGuard(app) {
     return null
   }
 
-  function consume(delta) {
-    const context = contextKey(delta)
-    if (!context.startsWith('vessels.')) return
-    const isSelf = context === 'vessels.self'
-    const record = isSelf ? own : (targets.get(context) || { context })
-    let touched = false
-    let navigationTouched = false
-    let newestTimestamp = 0
-    for (const update of delta.updates || []) {
-      const receivedAt = Date.now()
-      const parsedTimestamp = Date.parse(update.timestamp || delta.timestamp || '')
-      // Bound sender clock skew so future samples cannot remain artificially
-      // fresh or enter predictor history after the evaluation instant.
-      const timestamp = Number.isFinite(parsedTimestamp) ? Math.min(parsedTimestamp, receivedAt) : receivedAt
-      newestTimestamp = Math.max(newestTimestamp, timestamp)
-      for (const pv of update.values || []) {
-        if (pv.path === 'navigation.position') { record.position = pv.value; record.positionAt = timestamp; touched = true; navigationTouched = true }
-        else if (pv.path === 'navigation.speedOverGround') { record.speed = pv.value; record.motionAt = timestamp; touched = true; navigationTouched = true }
-        else if (pv.path === 'navigation.courseOverGroundTrue') { record.course = pv.value; record.motionAt = timestamp; touched = true; navigationTouched = true }
-        else if (isSelf && pv.path === 'navigation.anchor.state') { record.anchorState = pv.value; record.anchorStateAt = timestamp; touched = true }
-        else if (isSelf && pv.path === 'navigation.anchor.position') { record.anchorPosition = pv.value; record.anchorStateAt = timestamp; touched = true }
-        else if (isSelf && pv.path === 'navigation.anchor.currentRadius') { record.anchorCurrentRadius = pv.value; touched = true }
-        else if (isSelf && pv.path === 'navigation.anchor.maxRadius') { record.anchorMaxRadius = pv.value; touched = true }
-        else if (isSelf && pv.path === 'navigation.state') { record.navigationState = pv.value; record.navigationStateAt = timestamp; touched = true }
-        else if (isSelf && pv.path === 'notifications.navigation.anchor') { record.anchorNotification = pv.value; touched = true }
-        else if (pv.path === 'name') { record.name = pv.value; touched = true }
-        else if (pv.path === 'mmsi') { record.mmsi = pv.value; touched = true }
-        else if (pv.path === '' && pv.value && typeof pv.value === 'object') {
-          if (pv.value.name) record.name = pv.value.name
-          if (pv.value.mmsi) record.mmsi = pv.value.mmsi
-          touched = true
-        }
-      }
-    }
-    if (touched) {
-      record.lastSeen = Date.now()
-      if (navigationTouched) {
-        record.navLastSeen = Math.min(record.lastSeen, newestTimestamp || record.lastSeen)
-        const state = normalizedNavigationState(record.navigationState)
-        const explicitStationKeeping = isSelf && cfg.stationKeepingGuardEnabled && (recordAnchorWatchActive(record) || state === 'anchored' || state === 'moored')
-        if (explicitStationKeeping && record.position) {
-          record.history = Array.isArray(record.history) ? record.history : []
-          record.history.push({ t: record.navLastSeen, position: { ...record.position }, speed: 0, course: 0 })
-          const cutoff = record.navLastSeen - cfg.predictionHistorySeconds * 1000
-          record.history = record.history.filter(sample => sample.t >= cutoff).slice(-240)
-        } else appendHistory(record, record.navLastSeen)
-      }
-      if (isSelf) own = record
-      else targets.set(context, record)
-    }
-  }
+  const consume = trackManager.consume
 
   function assessTarget(target, now = Date.now()) {
     const effectiveOwn = effectiveOwnRecord(now)
@@ -293,7 +243,7 @@ module.exports = function aisGuard(app) {
     for (const [context, target] of targets) {
       const ageSeconds = Math.max(0, (now - (target.navLastSeen || target.lastSeen || now)) / 1000)
       const stale = ageSeconds > cfg.targetStaleSeconds
-      const assessment = ownReady ? assessTarget(target, now) : { metrics: null, prediction: null, risk: { level: 'unknown', reason: 'insufficient-data', source: 'none' } }
+      const assessment = ownReady && !stale ? assessTarget(target, now) : { metrics: null, prediction: null, risk: { level: 'unknown', reason: stale ? 'stale' : 'insufficient-data', source: 'none' } }
       const { metrics, prediction, predictorReports = [], risk } = assessment
       const representative = representativeReport(predictorReports)
       result.push({
@@ -377,7 +327,7 @@ module.exports = function aisGuard(app) {
     return {
       name: 'AIS Guard',
       description: 'Collision-risk status and predicted-encounter visualization for Signal K chartplotters.',
-      version: '1.6.0',
+      version: PACKAGE_VERSION,
       apiVersion: '1',
       requires: ['widgets', 'panels.iframe', 'buttons'],
       optional: ['map', 'resources', 'nightMode'],
@@ -483,6 +433,12 @@ module.exports = function aisGuard(app) {
 
   function evaluate() {
     const now = Date.now()
+    trackManager.expireTargets(now)
+    // Defensive sweep: a managed notification must never outlive its target track.
+    for (const context of Array.from(active.keys())) if (!targets.has(context)) clearNotification(context)
+    for (const [context, target] of targets) {
+      if (now - (target.navLastSeen || target.lastSeen || 0) > cfg.targetStaleSeconds * 1000) clearNotification(context)
+    }
     const effectiveOwn = effectiveOwnRecord(now)
     if (!effectiveOwn) {
       if (typeof app.setPluginStatus === 'function') app.setPluginStatus(`Running: waiting for own-vessel navigation data or anchored/moored state; ${targets.size} AIS targets seen`)
@@ -491,7 +447,7 @@ module.exports = function aisGuard(app) {
     let dangerous = 0
     for (const [context, target] of targets) {
       if (now - (target.navLastSeen || target.lastSeen || 0) > cfg.targetStaleSeconds * 1000) {
-        targets.delete(context); clearNotification(context); continue
+        clearNotification(context); continue
       }
       if (!target.position || !Number.isFinite(target.speed) || !Number.isFinite(target.course)) { clearNotification(context); continue }
       const { metrics, prediction, risk } = assessTarget(target, now)
@@ -506,8 +462,7 @@ module.exports = function aisGuard(app) {
   plugin.start = function start(options = {}) {
     plugin.stop()
     cfg = makeConfig(options)
-    own = {}
-    targets.clear()
+    trackManager.reset()
     active.clear()
     mountPlotterAssets()
     registerPlotterResources()
@@ -543,6 +498,6 @@ module.exports = function aisGuard(app) {
     if (typeof app.setPluginStatus === 'function') app.setPluginStatus('Stopped')
   }
 
-  plugin._test = { consume, evaluate, targetSnapshot, assessTarget, appendHistory, stationKeepingStatus, effectiveOwnRecord, getTargets: () => targets, getOwn: () => own, getActive: () => active, getPredictorRegistry: () => predictorRegistry, makeConfig, riskOverlayResource, plotterManifest }
+  plugin._test = { consume, evaluate, targetSnapshot, assessTarget, appendHistory: trackManager.appendHistory, stationKeepingStatus, effectiveOwnRecord, getTargets: trackManager.getTargets, getOwn: trackManager.getOwn, getTrackManager: () => trackManager, getActive: () => active, getPredictorRegistry: () => predictorRegistry, makeConfig, riskOverlayResource, plotterManifest }
   return plugin
 }

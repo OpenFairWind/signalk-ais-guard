@@ -1,0 +1,10 @@
+{
+  "featureSet": "encounter-v1",
+  "scenario": "northbound-ownship-target-1000m-starboard",
+  "referenceTime": 1800000000000,
+  "zeroDynamicRowsBeforeLast": 24,
+  "lastDynamicRow": [0.1, 0, 0, 0.25, 0, 0, 0, 0.25, 0, 0.25, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+  "static": [0.1, 0, 0, 0.25, 0, 0.25, 1, 0, 0, 0, 1, 0, 1, 1],
+  "quality": [0.04, 0.04, 0, 0.04, 0.04, 0, 0, 0, 1, 0],
+  "floatTolerance": 0.000001
+}

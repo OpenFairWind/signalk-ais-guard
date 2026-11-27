@@ -16,7 +16,6 @@ concurrency:
 jobs:
   publish:
     name: Publish to npm
-    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
@@ -59,7 +58,25 @@ jobs:
       - name: Verify package contents
         run: npm pack --dry-run
 
+      - name: Select npm dist-tag
+        id: dist-tag
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$PRERELEASE" = "true" ]; then
+            case "$PACKAGE_VERSION" in
+              *-*) echo "tag=next" >> "$GITHUB_OUTPUT" ;;
+              *) echo "A GitHub prerelease requires a semver prerelease version (e.g. 1.7.0-rc.1)" >&2; exit 1 ;;
+            esac
+          else
+            case "$PACKAGE_VERSION" in
+              *-*) echo "A stable GitHub release cannot publish semver prerelease $PACKAGE_VERSION" >&2; exit 1 ;;
+              *) echo "tag=latest" >> "$GITHUB_OUTPUT" ;;
+            esac
+          fi
+
       - name: Publish package
-        run: npm publish --access public --provenance
+        run: npm publish --access public --provenance --tag "${{ steps.dist-tag.outputs.tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

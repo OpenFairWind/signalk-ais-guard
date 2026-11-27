@@ -6,6 +6,10 @@ AIS Guard augments analytical CPA/TCPA with a modular ensemble of short-horizon 
 
 The implementation follows the [AIS Guard Trajectory Predictor Interface (AGTPI) v1](trajectory_predictor_interface.md). Predictors produce normalized CPA/TCPA/confidence reports; the core applies common thresholds; the final predictive state is obtained by majority rule. This separation supports reproducible algorithm comparison and future replacement or addition of predictors without changing the collision-notification layer.
 
+An isolated ML trajectory postprocessor now computes a closest-approach geometry from the current relative position and five predicted horizon positions by analytic per-segment minimization. It is not a learned predictor, does not assign confidence, and is not connected to live voting. The model output represents a bounded geometric projection, not a collision probability or a guaranteed future track.
+
+The separate `ml-confidence-v0` policy combines TrackWindow evidence quality, temporal horizon, boundary/segment geometry, and a speed sanity check into a bounded multiplicative score. Its model factor is 1 pending calibration; the policy can abstain without changing geometry. This is not a probability, and the ML peer remains outside live voting.
+
 ## 2. Observation history
 
 For vessel `i`, the bounded motion history is
@@ -15,6 +19,8 @@ H_i = \{(t_k,\phi_k,\lambda_k,v_k,\chi_k)\}_{k=1}^{n},
 \]
 
 where `t` is observation time, `phi/lambda` are latitude/longitude, `v` is SOG, and `chi` is true COG. Signal K SI conventions are retained internally. History is bounded by time and sample count to prevent unbounded memory growth and to limit influence from obsolete motion.
+
+These AGTPI v1 predictors still read the legacy history. The separate canonical TrackSample v2 path is not yet an AGTPI input and cannot alter predictor votes. A target that is stale remains tracked until its distinct expiry threshold, but it is not eligible for an active risk assessment; metadata updates cannot refresh either its navigation evidence or its lifecycle.
 
 ## 3. Built-in predictors
 

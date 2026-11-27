@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AIS Guard API",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "description": "Read-only AIS collision-risk snapshot API including standardized trajectory-predictor ensemble reports, representative trajectory geometry, and majority-vote risk assessment."
   },
   "paths": {
@@ -48,7 +48,8 @@
                       }
                     },
                     "targetCount": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "Tracked targets, including stale targets retained until their separate dynamic-inactivity expiry."
                     },
                     "targets": {
                       "type": "array",
@@ -240,7 +241,8 @@
             "type": "number"
           },
           "stale": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when navigation evidence is older than targetStaleSeconds; such a target remains listed as unknown until dynamic-inactivity expiry."
           },
           "representativePredictor": {
             "$ref": "#/components/schemas/PredictorIdentity"

@@ -6,7 +6,7 @@ The automated suite covers plugin lifecycle/schema defaults, analytical geometry
 
 Release candidates must pass `npm ci --ignore-scripts`, `npm run build`, `npm test`, `npm run lint`, `npm audit --audit-level=high`, and `npm pack --dry-run`.
 
-The GitHub Actions CI workflow runs this quality gate for every pull request targeting `main` and every push to `main`.
+The GitHub Actions CI workflow runs this quality gate on Node.js 20, 22, and 24 for every pull request targeting `main` or `development`, every push to those branches, and on manual dispatch. It additionally runs the synthetic research reproduction twice and requires byte-identical benchmark output, and uploads the packed tarball as a build artifact. `npm run lint` syntax-checks every JavaScript file under `plugin/`, `public/`, `plotterext/`, `research/`, and `test/` by glob (new files need no registration) and fails on the first error; it also validates `plugin/openapi.json` and `package.json` as JSON. A test asserts that the OpenAPI and plotter-manifest versions equal the `package.json` version.
 
 ## Local Signal K integration smoke test
 

@@ -35,7 +35,8 @@
     "LICENSE",
     "AGENTS.md",
     "test",
-    "research"
+    "research",
+    "!research/output"
   ],
   "signalk-plugin-enabled-by-default": true,
   "signalk": {
@@ -48,7 +49,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint": "node --check plugin/index.js && node --check plugin/risk.js && node --check plugin/predictor.js && node --check plugin/predictors/interface.js && node --check plugin/predictors/kinematic.js && node --check plugin/predictors/ensemble.js && node --check plugin/predictors/index.js && node --check plugin/predictors/constant-velocity.js && node --check plugin/predictors/constant-turn-rate.js && node --check plugin/predictors/adaptive-turn-acceleration.js && node --check public/app.js && node --check plotterext/widget.js && node --check plotterext/panel.js && for f in research/bin/*.js research/lib/*.js test/*.js; do node --check \"$f\"; done",
+    "lint": "for f in plugin/*.js plugin/predictors/*.js public/*.js plotterext/*.js research/bin/*.js research/lib/*.js test/*.js test/support/*.js; do node --check \"$f\" || exit 1; done && node -e \"for (const f of ['plugin/openapi.json', 'package.json']) JSON.parse(require('fs').readFileSync(f, 'utf8'))\"",
     "build": "node -e \"require('./plugin/index.js')\"",
     "prepublishOnly": "npm test && npm run lint",
     "research:reproduce": "sh research/reproduce-synthetic.sh",

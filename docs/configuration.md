@@ -10,6 +10,8 @@ Configuration is part of the computational method. Every schema property has a d
 
 `evaluationIntervalSeconds` controls evaluation cadence. `targetStaleSeconds` excludes old navigation observations. `maxTargetRangeNm` bounds monitoring. `warnCpaNm`, `alarmCpaNm`, and `immediateRangeNm` define the risk envelope. `maxTcpaMinutes` defines the future horizon. `minimumTargetSpeedKnots` suppresses non-immediate predictive assessment for nearly stationary contacts.
 
+`targetExpireSeconds` (default 600) is a separate target lifecycle threshold. A stale target remains tracked but cannot produce an active risk assessment; after meaningful dynamic inactivity reaches the expiry threshold, its entire dual legacy/canonical state is removed. Metadata updates do not extend this lifetime. Configuration normalizes expiry to be greater than `targetStaleSeconds`.
+
 ## Notification parameters
 
 `notificationMethods` supplies compatibility methods; `includePosition` controls managed-notification position inclusion; `repeatMinutes` controls repetition of unchanged hazards.

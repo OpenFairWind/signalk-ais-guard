@@ -32,6 +32,8 @@ Every predictor object MUST expose:
 
 The registry rejects malformed predictors and duplicate IDs. Registration is available through `plugin.registerTrajectoryPredictor(predictor)` and returns an unregister function. `plugin.getTrajectoryPredictors()` exposes registered identities for inspection.
 
+The optional `gru-trajectory` peer factory uses this same v1 contract. It is synchronous and cache-backed; a missing, stale, or unavailable exact-key ML result abstains. It is not a default predictor or an operational runtime until the remaining ML backend and postprocessing work is complete.
+
 ## Predictor input contract
 
 ```mermaid

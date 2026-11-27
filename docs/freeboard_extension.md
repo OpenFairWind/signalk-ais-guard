@@ -8,7 +8,7 @@ The separation is intentional. Plotter Extensions API v1 exposes viewport contro
 
 ## Discovery
 
-When the plugin starts it registers a read-only `plotterExtensions` resource with id `signalk-ais-guard`. The manifest targets API version `1` and contributes:
+When the plugin starts it registers a read-only `plotterExtensions` resource with id `signalk-ais-guard`. The manifest targets API version `1`, reports the installed package version as its `version`, and contributes:
 
 - widget `risk-status`, a `1x1` glanceable hazardous-target count;
 - panel `risk-panel`, an inspection view for active warning/alarm contacts;

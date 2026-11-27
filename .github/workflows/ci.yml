@@ -4,9 +4,12 @@ on:
   push:
     branches:
       - main
+      - development
   pull_request:
     branches:
       - main
+      - development
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,9 +20,13 @@ concurrency:
 
 jobs:
   quality-gate:
-    name: Quality gate (Node.js 20)
+    name: Quality gate (Node.js ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22, 24]
 
     steps:
       - name: Check out repository
@@ -28,7 +35,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node-version }}
           cache: npm
 
       - name: Install dependencies
@@ -48,3 +55,83 @@ jobs:
 
       - name: Verify package contents
         run: npm pack --dry-run
+
+  research-reproducibility:
+    name: Synthetic research reproduction is deterministic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: quality-gate
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run reproduction twice
+        run: |
+          sh research/reproduce-synthetic.sh "$RUNNER_TEMP/run1"
+          sh research/reproduce-synthetic.sh "$RUNNER_TEMP/run2"
+
+      - name: Compare outputs (ignoring wall-clock timestamps)
+        run: |
+          for f in observations.jsonl cases.jsonl splits/split.json splits/train.jsonl splits/validation.jsonl splits/test.jsonl; do
+            cmp "$RUNNER_TEMP/run1/$f" "$RUNNER_TEMP/run2/$f"
+          done
+          node -e '
+            const fs = require("fs")
+            const load = p => { const o = JSON.parse(fs.readFileSync(p, "utf8")); delete o.generatedAt; return JSON.stringify(o) }
+            const [a, b] = process.argv.slice(1).map(load)
+            if (a !== b) { console.error("benchmark output differs between identical runs"); process.exit(1) }
+          ' "$RUNNER_TEMP/run1/benchmark-test.json" "$RUNNER_TEMP/run2/benchmark-test.json"
+
+      - name: Upload reproduction artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-synthetic-reproduction
+          path: ${{ runner.temp }}/run1
+          retention-days: 14
+
+  package:
+    name: Build package artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: quality-gate
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Pack
+        run: npm pack
+
+      - name: Smoke-test packed plugin
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          tar -xzf signalk-ais-guard-*.tgz -C "$RUNNER_TEMP/smoke"
+          node -e '
+            const factory = require(process.argv[1])
+            const p = factory({})
+            for (const k of ["id", "name", "start", "stop", "schema"]) if (!p[k]) throw new Error("missing " + k)
+            p.start({}); p.stop(); p.start({}); p.stop()
+            console.log("packed plugin factory OK:", p.id)
+          ' "$RUNNER_TEMP/smoke/package/plugin/index.js"
+
+      - name: Upload package tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: signalk-ais-guard-*.tgz
+          retention-days: 14

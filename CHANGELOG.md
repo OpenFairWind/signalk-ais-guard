@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+- Shared `TrackManager` with a canonical event-time reducer (TrackSample v2), separate `targetExpireSeconds` lifecycle expiry, and bounded late-arrival reordering.
+- Inference-side scaffolding, not yet wired into the running plugin: TrackWindow v1, `encounter-v1` feature encoder, model manifest v1 loader, exact-key prediction cache, asynchronous ML inference coordinator, piecewise-linear trajectory postprocessor, uncalibrated `ml-confidence-v0` policy, and a cache-backed `gru-trajectory` AGTPI peer.
+- `TrackManager.onTargetEnded()` listeners, so every consumer observes destructive target expiry.
+
+### Fixed
+- A managed collision notification could outlive its target when another track-manager consumer (such as the ML coordinator) expired the track first; expiry now notifies all listeners and evaluation sweeps orphaned notifications.
+- The ML coordinator now evicts cache/desired entries for expiries it did not trigger itself.
+- The Plotter Extension manifest reported a hard-coded `1.6.0`; it now reports the package version.
+- `npm run lint` masked syntax errors in all but the last globbed file and required each new plugin file to be listed by hand; it now checks every JavaScript file by glob, fails on the first error, and validates JSON manifests.
+- Research reproduction outputs (`research/output/`) are now git-ignored and excluded from the npm package.
+
+### CI/CD
+- CI runs on `main` and `development` (push, pull request, manual dispatch) across Node.js 20, 22, and 24.
+- CI verifies that the synthetic research reproduction is deterministic, smoke-tests the packed plugin factory, and uploads the tarball and reproduction outputs as artifacts.
+- GitHub prereleases publish to the npm `next` dist-tag; stable releases publish to `latest`, with version/tag kind checks.
+- Dependabot weekly updates for GitHub Actions and npm, targeting `development`.
+
 ## [1.6.1] - 2026-09-22
 
 ### Documentation

@@ -132,6 +132,7 @@ test('registerWithRouter exposes a readonly targets endpoint and OpenAPI', () =>
   assert.ok(Array.isArray(body.targets))
   const api = p.getOpenApi()
   assert.ok(api.paths['/targets'].get)
+  assert.match(api.components.schemas.Target.properties.stale.description, /unknown until dynamic-inactivity expiry/)
 })
 
 test('predictive mode exposes predicted metrics and confidence after history accumulates', () => {
@@ -173,6 +174,7 @@ test('Freeboard plotter manifest is versioned and advertises read-only UI contri
   assert.ok(manifest.requires.includes('buttons'))
   assert.equal(manifest.widgets[0].url, '/plotterext/signalk-ais-guard/widget.html')
   assert.equal(manifest.panels[0].url, '/plotterext/signalk-ais-guard/panel.html')
+  assert.equal(manifest.version, require('../package.json').version)
 })
 
 test('Freeboard ResourceSet contains representative paths and closest-approach point for predictive hazards', () => {
@@ -292,4 +294,44 @@ test('predictor ensemble remains operational while anchored with no own SOG/COG'
   assert.ok(Number.isFinite(target.predictedTcpaMinutes))
   assert.ok(target.predictorReports.filter(r => r.eligible).length >= 2)
   p.stop()
+})
+
+test('target expiry triggered by another track-manager consumer still clears its notification', () => {
+  const app = mockApp(); const p = factory(app); p.start({ targetStaleSeconds: 10, targetExpireSeconds: 20 })
+  app.emit({context:'vessels.self', updates:[{values:[
+    {path:'navigation.position',value:{latitude:0,longitude:0}},
+    {path:'navigation.speedOverGround',value:5},
+    {path:'navigation.courseOverGroundTrue',value:Math.PI/2}
+  ]}]})
+  const target = 'vessels.urn:mrn:imo:mmsi:123456789'
+  app.emit({context:target, updates:[{values:[
+    {path:'navigation.position',value:{latitude:0,longitude:.01}},
+    {path:'navigation.speedOverGround',value:5},
+    {path:'navigation.courseOverGroundTrue',value:3*Math.PI/2}
+  ]}]})
+  p._test.evaluate()
+  assert.equal(app.raised.length, 1)
+  assert.ok(p._test.getActive().has(target))
+  // Another consumer (e.g. the ML coordinator) expires the track before evaluate() runs.
+  const ended = p._test.getTrackManager().expireTargets(Date.now() + 21000)
+  assert.equal(ended.length, 1)
+  assert.equal(p._test.getActive().has(target), false)
+  assert.deepEqual(app.cleared, ['id-1'])
+  p.stop()
+})
+
+test('evaluate sweeps managed notifications whose target track no longer exists', () => {
+  const app = mockApp(); const p = factory(app); p.start({})
+  p._test.getActive().set('vessels.ghost', { id: 'ghost-id', level: 'alarm', notifiedAt: Date.now() })
+  p._test.evaluate()
+  assert.equal(p._test.getActive().size, 0)
+  assert.deepEqual(app.cleared, ['ghost-id'])
+  p.stop()
+})
+
+test('OpenAPI and plotter manifest versions track package.json', () => {
+  const { version } = require('../package.json')
+  const p = factory(mockApp())
+  assert.equal(p.getOpenApi().info.version, version)
+  assert.equal(p._test.plotterManifest().version, version)
 })
